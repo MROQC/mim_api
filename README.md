@@ -42,7 +42,7 @@ Example:
 87654321,Dose Export,Research RPL
 ```
 
-Rows run in file order. To run several workflows on one patient, add one row per workflow.
+Rows run in file order. To run several workflows on one patient, add one row per workflow. Blank lines are skipped, and spaces around values are ignored.
 
 ### 3. Environment variables
 
@@ -60,24 +60,28 @@ export port="17443"
 
 ## Execution
 
-Run the script **from the repository root**, because the CA certificate is loaded from a relative path
-(`./MIM_Software_Root_CA.cer`):
-
 ```bash
 python main.py <file_path>
 ```
 
-where `file_path` points to the CSV file described in Requirements #2.
+where `file_path` points to the CSV file described in Requirements #2. You can run it from any directory,
+e.g. `python ~/PycharmProjects/mim_api/main.py input.csv`; `MIM_Software_Root_CA.cer` is found next to `main.py`.
+
+Before running any rows, the script checks the CSV can be read, that a token is set, and that it can reach the
+MIM server, then logs `Connected to MIM server, token accepted (...)`. If any of these fail it stops straight away.
 
 The script launches every row in the CSV and logs each result to the console:
 - `INFO ... The code ran on nid: <nid>`: the run request was submitted
-- `ERROR ... Error occurred in row: (...)`: the row failed (for example, a bad token or an API error); the script carries on with the next row
+- `ERROR ... Error occurred in row: (...)`: the row failed (for example, a rule or source list name that doesn't match MIM); the script carries on with the next row
 - `INFO ... workflows over: N succeeded, M failed`: all rows have been processed
 
 The script exits with status 0 if every row succeeded, and status 1 if any row failed (or it couldn't connect), so it can be checked from other scripts. Check the log for `ERROR` lines to see which rows failed.
 
 ## Troubleshooting
 - **`set a token`**: the `token` environment variable is not set.
-- **SSL / certificate errors**: make sure you run from the repo root so `MIM_Software_Root_CA.cer` is found, and that the server's certificate is signed by the MIM Software root CA.
+- **`HTTP 401: Unauthorized`**: the token is wrong or has expired. Get a new one and set `token` again.
+- **`Could not connect to MIM server: ... timed out`**: the server isn't reachable from this machine. Check you're on the VPN or campus network, and that `server` and `port` are correct.
+- **SSL / certificate errors**: check that `MIM_Software_Root_CA.cer` is still next to `main.py` and that the server's certificate is signed by the MIM Software root CA.
+- **`it isn't UTF-8`**: re-save the CSV from Excel with Save As > *CSV UTF-8 (Comma delimited)*.
 - **`Assistant rule '...' not found` / `Source list '...' not found`**: the workflow or source list name in the CSV doesn't match MIM. Names must match exactly (they are case-sensitive), and the source list must be an RPL. That row is skipped and nothing is submitted for it.
 - **`There are no RPLs to search` / `There are no Assistant rules to run`**: MIM Assistant has no RPL or no rule configured (or the token's user can't see them). Configure one in MIM and run again.
