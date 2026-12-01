@@ -2,27 +2,81 @@
 
 #### Author: @nehabhomia
 
-## Overview 
-This is python code to interact with MIM assistant to initiate specified workflows on the given nids and source lists.
+## Overview
+Python scripts that use the MIM Assistant Web API to launch Assistant workflows (rules) in bulk.
+For each row of an input CSV, the script finds the named rule and the named patient list (RPL),
+then starts the rule on the series whose `PatientID` matches the given NID.
+
+| File | Purpose |
+|------|---------|
+| `main.py` | Entry point. Reads the CSV and launches one workflow per row. |
+| `mim_api.py` | Thin wrapper around the MIM Assistant Web API (`/mim/api/v1/assistant/`). |
+| `MIM_Software_Root_CA.cer` | MIM Software root CA, used to verify the server's TLS certificate. |
 
 ## Requirements
 
-### 1. CSV file
-It requires a CSV file as input. This csv file should have rows in the format of 3 variables - nid,workflow,source_list
+### 1. Python and dependencies
+Python 3.7+ is required. Install the dependencies, ideally in a virtual environment:
 
-### 2. Environment variables
-It requires the environment variables of host and bearer token to interact through the API.
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### 2. CSV input file
+A CSV file with **no header row**, where each row has three columns:
+
+```
+nid,workflow,source_list
+```
+
+- `nid`: the patient ID to run on (matched against the DICOM `PatientID` tag)
+- `workflow`: the Assistant rule name, exactly as it appears in MIM
+- `source_list`: the RPL (patient list) name, exactly as it appears in MIM
+
+Example:
+
+```csv
+12345678,Contour QA,Research RPL
+87654321,Dose Export,Research RPL
+```
+
+Rows run in file order. To run several workflows on one patient, add one row per workflow.
+
+### 3. Environment variables
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `token`  | yes | none | Bearer token for the MIM Assistant Web API |
+| `server` | no  | `localhost` | Hostname of the MIM Assistant server |
+| `port`   | no  | `17443` | Port of the MIM Assistant Web API |
+
+```bash
+export token="<your-bearer-token>"
+export server="mim-assistant.example.org"
+export port="17443"
+```
 
 ## Execution
 
-### 1. Run main.py
-Run main.py using the command
-> python main.py <file_path>
+Run the script **from the repository root**, because the CA certificate is loaded from a relative path
+(`./MIM_Software_Root_CA.cer`):
 
-where the file_path points to the csv file as outlined in Requirements #1
+```bash
+python main.py <file_path>
+```
 
-This will execute all the rules as outlined in the csv file.
+where `file_path` points to the CSV file described in Requirements #2.
 
-### 2. For Testing or Debugging
-To make individual api calls and/or interact with the api interface, run the mim_api.py file.
-It will display terminal prompts and accept user input to execute a single API call.
+The script launches every row in the CSV and logs each result to the console:
+- `INFO ... The code ran on nid: <nid>`: the run request was submitted
+- `ERROR ... Error occurred in row: (...)`: the row failed (for example, a bad token or an API error); the script carries on with the next row
+- `INFO ... workflows over`: all rows have been processed
+
+The script exits with status 0 even if some rows failed, so check the log for `ERROR` lines.
+
+## Troubleshooting
+- **`set a token`**: the `token` environment variable is not set.
+- **SSL / certificate errors**: make sure you run from the repo root so `MIM_Software_Root_CA.cer` is found, and that the server's certificate is signed by the MIM Software root CA.
+- **A row failed with an unclear API error, or "ran" but nothing happened in MIM**: check that the workflow and source list names match MIM exactly (they are case-sensitive), and that at least one RPL is configured. The script doesn't check the names before submitting the run, so a typo turns into an unclear error from the server.
