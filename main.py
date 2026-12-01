@@ -22,31 +22,29 @@ logging.basicConfig(format='%(asctime)s-%(levelname)s-%(message)s', level=loggin
 def read_params(csv_file):
     """
     :param csv_file: input file in csv format, containing columns nid, workflow name, patient list
-    :return: dictionary with key as a counter and value as a list of nid, workflow name and patient list
+    :return: list of rows, each a list of [nid, workflow name, patient list].
+             Rows are kept in file order, so the same nid can appear on several rows.
     """
-    csv_dict = dict()
-    with open(csv_file, mode='r') as inp:
+    with open(csv_file, mode='r', newline='') as inp:
         reader = csv.reader(inp)
-        csv_dict = {row[0]: [row[1], row[2]] for row in reader}
-    return csv_dict
+        rows = [row for row in reader]
+    return rows
 
 
-def run_workflow(csv_dict):
+def run_workflow(rows):
     """
-    This function takes a dictionary of nids with workflow name and patient list and uses the
-    functions in the MIM assistant python API to runs the specified workflows on those nids.
-    :param csv_dict: a dictionary with key as a counter and value as list of nid, workflow name and patient list
+    This function takes a list of rows of nid, workflow name and patient list and uses the
+    functions in the MIM assistant python API to run the specified workflows on those nids.
+    :param rows: a list of rows, each a list of [nid, workflow name, patient list]
     :return: runs workflows. output successful or count of errors with error log.
     """
-    for dict_key in csv_dict.keys():
-        nid = dict_key
-        rule_input = csv_dict[dict_key][0]
-        list_input = csv_dict[dict_key][1]
+    for row in rows:
+        nid, rule_input, list_input = row[0], row[1], row[2]
         try:
             mim_api.ask_mim(nid, rule_input, list_input)
             logging.info(f"The code ran on nid: {nid}")
         except Exception as e:
-            logging.error("%s - Error occurred in row: %s", e, (dict_key, csv_dict[dict_key][0], csv_dict[dict_key][1]))
+            logging.error("%s - Error occurred in row: %s", e, (nid, rule_input, list_input))
     return logging.info("workflows over")
 
 
