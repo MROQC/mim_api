@@ -16,7 +16,7 @@ then starts the rule on the series whose `PatientID` matches the given NID.
 ## Requirements
 
 ### 1. Python and dependencies
-Python 3.7+ is required. Install the dependencies, ideally in a virtual environment:
+Python 3.10+ is required. Install the dependencies, ideally in a virtual environment:
 
 ```bash
 python -m venv .venv
