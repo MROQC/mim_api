@@ -41,14 +41,12 @@ def ask_mim(nid, rule_input, list_input):
     sources = (make_request('get', 'search-sources').json())
     rpls = list(filter(rpl_filter, sources))
     if not rpls:
-        print('There are no RPLs to search. '
-              'Configure an RPL and try again.')
-        return
+        raise ValueError('There are no RPLs to search. '
+                         'Configure an RPL and try again.')
     rules = (make_request('get', 'rules').json())
     if not rules:
-        print('There are no Assistant rules to run. '
-              'Configure an Assistant rule and try again.')
-        return
+        raise ValueError('There are no Assistant rules to run. '
+                         'Configure an Assistant rule and try again.')
 
     rule_id = select_rule(rules, rule_input)
     selected_rpl = select_source(rpls, list_input)
