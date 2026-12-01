@@ -7,7 +7,7 @@ and will launch the workflow for it.
 Logging is used for errors and output to console.
 @organization: MROQC
 @author: Neha Bhomia
-@Last Updated: 5/11/2022
+@Last Updated: 12/01/2026
 """
 
 import csv
@@ -22,38 +22,83 @@ logging.basicConfig(format='%(asctime)s-%(levelname)s-%(message)s', level=loggin
 def read_params(csv_file):
     """
     :param csv_file: input file in csv format, containing columns nid, workflow name, patient list
-    :return: dictionary with key as a counter and value as a list of nid, workflow name and patient list
+    :return: list of rows, each a list of [nid, workflow name, patient list].
+             Rows are kept in file order, so the same nid can appear on several rows.
     """
-    csv_dict = dict()
-    with open(csv_file, mode='r') as inp:
+    # utf-8-sig strips the byte-order mark Excel adds to the start of CSVs
+    with open(csv_file, mode='r', newline='', encoding='utf-8-sig') as inp:
         reader = csv.reader(inp)
-        csv_dict = {row[0]: [row[1], row[2]] for row in reader}
-    return csv_dict
+        # strip spaces around cells so "PCI_Read_Rx " still matches the rule name
+        rows = [[cell.strip() for cell in row] for row in reader]
+        # skip blank lines, including Excel's ",," rows
+        rows = [row for row in rows if any(row)]
+    return rows
 
 
-def run_workflow(csv_dict):
+def run_workflow(rows, rpls, rules):
     """
-    This function takes a dictionary of nids with workflow name and patient list and uses the
-    functions in the MIM assistant python API to runs the specified workflows on those nids.
-    :param csv_dict: a dictionary with key as a counter and value as list of nid, workflow name and patient list
-    :return: runs workflows. output successful or count of errors with error log.
+    This function takes a list of rows of nid, workflow name and patient list and uses the
+    functions in the MIM assistant python API to run the specified workflows on those nids.
+    :param rows: a list of rows, each a list of [nid, workflow name, patient list]
+    :param rpls, rules: MIM's RPLs and Assistant rules, from mim_api.get_rpls_and_rules()
+    :return: the number of rows that failed (malformed rows count as failures).
     """
-    for dict_key in csv_dict.keys():
-        nid = dict_key
-        rule_input = csv_dict[dict_key][0]
-        list_input = csv_dict[dict_key][1]
+    succeeded, failed = 0, 0
+    for row in rows:
+        if len(row) < 3:
+            logging.error("Skipping row with %s column(s), expected 3 (nid, workflow, source list): %s",
+                          len(row), row)
+            failed += 1
+            continue
+        nid, rule_input, list_input = row[0], row[1], row[2]
         try:
-            mim_api.ask_mim(nid, rule_input, list_input)
+            mim_api.ask_mim(nid, rule_input, list_input, rpls, rules)
             logging.info(f"The code ran on nid: {nid}")
+            succeeded += 1
         except Exception as e:
-            logging.error("%s - Error occurred in row: %s", e, (dict_key, csv_dict[dict_key][0], csv_dict[dict_key][1]))
-    return logging.info("workflows over")
+            logging.error("%s - Error occurred in row: %s", e, (nid, rule_input, list_input))
+            failed += 1
+    logging.info(f"workflows over: {succeeded} succeeded, {failed} failed")
+    return failed
 
 
 if __name__ == '__main__':
     # file path for the csv file with nids workflows and patient lists
-    file_path = str(sys.argv[1])
+    if len(sys.argv) != 2:
+        print("usage: python main.py <csv_file>", file=sys.stderr)
+        exit(2)
+    file_path = sys.argv[1]
+    # read the CSV first so a bad path fails immediately, before any network call
+    try:
+        rows = read_params(file_path)
+    except UnicodeDecodeError:
+        logging.error(f"Could not read CSV file {file_path}: it isn't UTF-8. "
+                      "In Excel, use Save As > 'CSV UTF-8 (Comma delimited)'")
+        exit(1)
+    except (OSError, csv.Error) as e:
+        logging.error(f"Could not read CSV file {file_path}: {e}")
+        exit(1)
+    if not rows:
+        logging.error(f"CSV file {file_path} has no rows")
+        exit(1)
     if os.environ.get('token', None) is None:
         logging.error("set a token")
         exit(1)
-    run_workflow(read_params(file_path))
+    logging.info("Token found")
+    server = os.environ.get('server', 'localhost')
+    port = os.environ.get('port', '17443')
+    logging.info(f"Checking connection to {server}:{port}...")
+    try:
+        rpls, rules = mim_api.get_rpls_and_rules()
+    except ValueError as e:
+        logging.error(f"Connected to MIM server, but it reported a problem: {e}")
+        exit(1)
+    except Exception as e:
+        logging.error(f"Could not connect to MIM server: {e}")
+        exit(1)
+    logging.info(f"Connected to MIM server, token accepted ({len(rpls)} RPL(s), {len(rules)} rule(s) found)")
+    logging.info(f"Starting {len(rows)} workflow(s) from {file_path}")
+    failed = run_workflow(rows, rpls, rules)
+    if failed:
+        logging.error(f"{failed} row(s) failed, see ERROR lines above")
+        exit(1)

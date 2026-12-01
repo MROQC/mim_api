@@ -4,60 +4,71 @@ from MIM Software, Inc.
 @author: Daniel Parvin and Neha Bhomia
 """
 
-import sys
-import json
+import ssl
 import requests
 import os
+from requests.adapters import HTTPAdapter
+
+CA_CERT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'MIM_Software_Root_CA.cer')
 
 
-def ask_mim(nid, rule_input, list_input):
-    """Launch an Assistant rule using the Web API.
-    Get the bearer token, server address, and port from
-    environment (or use values as defined). Get the Assistant's
-    RPLs and rules.
-    Run the selected rule on the selected RPL with the defined search
-    parameters.
-    """
+class _MimAdapter(HTTPAdapter):
+    """Verify the server against the MIM root CA, without Python 3.13+'s strict
+    X.509 checks: MIM's generated server certificate lacks an Authority Key
+    Identifier, which strict mode rejects. The chain and hostname are still verified."""
+
+    def init_poolmanager(self, *args, **kwargs):
+        ctx = ssl.create_default_context(cafile=CA_CERT)
+        ctx.verify_flags &= ~getattr(ssl, 'VERIFY_X509_STRICT', 0)
+        kwargs['ssl_context'] = ctx
+        super().init_poolmanager(*args, **kwargs)
+
+
+_session = requests.Session()
+_session.mount('https://', _MimAdapter())
+
+
+def get_rpls_and_rules():
+    """Fetch the Assistant's RPLs and rules. Call once per run and pass the
+    result to ask_mim for each row.
+    Raises ValueError if MIM has no RPLs or no rules configured."""
     sources = (make_request('get', 'search-sources').json())
-    # test
-    for x, source in enumerate(sources):
-        print(x, ":", source['patientListName'])
     rpls = list(filter(rpl_filter, sources))
     if not rpls:
-        print('There are no RPLs to search. '
-              'Configure an RPL and try again.')
-        return
+        raise ValueError('There are no RPLs to search. '
+                         'Configure an RPL and try again.')
     rules = (make_request('get', 'rules').json())
-    # test
-    for x, rule in enumerate(rules):
-        print(x, ":", rule['ruleName'])
     if not rules:
-        print('There are no Assistant rules to run. '
-              'Configure an Assistant rule and try again.')
-        return
+        raise ValueError('There are no Assistant rules to run. '
+                         'Configure an Assistant rule and try again.')
+    return rpls, rules
 
+
+def ask_mim(nid, rule_input, list_input, rpls, rules):
+    """Launch an Assistant rule using the Web API.
+    Run the rule named rule_input on the RPL named list_input,
+    searching for series whose PatientID is nid.
+    rpls and rules come from get_rpls_and_rules().
+    """
     rule_id = select_rule(rules, rule_input)
     selected_rpl = select_source(rpls, list_input)
     tag = 'PatientID'
     operator = 'IS'
 
     data = get_run_body(rule_id, selected_rpl, tag, operator, nid)
-    post_response = make_request('post', 'run', data)
+    make_request('post', 'run', data)
 
 
 def make_request(method, path, data=None):
     """
-    Handle the api communications from MIM.
-    :param method:
-    :param url:
-    :param data:
-    :param headers:
-    :return:
+    Send a request to the MIM Assistant Web API, using the token, server and
+    port from the environment.
+    :param method: 'get' or 'post'
+    :param path: endpoint under /mim/api/v1/assistant/, e.g. 'rules'
+    :param data: JSON body to send, if any
+    :return: the requests.Response
+    :raises Exception: "HTTP <code>: <message>" if the response isn't 200
     """
-    if os.environ.get('token') is None:
-        print("no token recognised")
-    else:
-        print("token is recognised, it is of length", len(os.environ.get('token')))
     headers = {'Authorization': f"Bearer {os.environ.get('token')}"}
     server_address = os.environ.get('server', 'localhost')
     port = os.environ.get('port', '17443')
@@ -65,24 +76,20 @@ def make_request(method, path, data=None):
     url = api_path + path
 
     if method == 'post':
-        res = requests.post(url, json=data, headers=headers, verify='./MIM_Software_Root_CA.cer')
-    if method == 'get':
-        res = requests.get(url, json=data, headers=headers, verify='./MIM_Software_Root_CA.cer')
+        res = _session.post(url, json=data, headers=headers, verify=CA_CERT, timeout=30)
+    elif method == 'get':
+        res = _session.get(url, json=data, headers=headers, verify=CA_CERT, timeout=30)
+    else:
+        raise ValueError(f"Unsupported method '{method}', expected 'get' or 'post'")
     if res.status_code != 200:
-        # raise Exception(res.raise_for_status())
-        # test
-        print("the code is not 200.something wrong with the request itself")
-        print(res.status_code)
-        raise Exception(res.json()['userFriendlyMessage'])
+        # MIM usually returns JSON with a userFriendlyMessage, but auth failures
+        # and proxy errors can return an empty or HTML body.
+        try:
+            detail = res.json()['userFriendlyMessage']
+        except (ValueError, KeyError, TypeError):
+            detail = res.text.strip()[:200] or res.reason
+        raise Exception(f"HTTP {res.status_code}: {detail}")
     return res
-
-
-def get_mim_config_path():
-    """Get MIM's default configuration folder, depending on OS."""
-    mim_config_path = ('C:/ProgramData/MIM/web_api/'
-                       if sys.platform.startswith('win')
-                       else '/Library/Application Support/MIM/web_api/')
-    return mim_config_path
 
 
 def rpl_filter(source):
@@ -95,19 +102,21 @@ def rpl_filter(source):
 
 
 def select_rule(rules, rule_input):
-    """Return the rule ID of the selected rule."""
-    for x, rule in enumerate(rules):
+    """Return the rule ID of the rule named rule_input.
+    Raises ValueError if no rule has that name."""
+    for rule in rules:
         if rule['ruleName'] == rule_input:
-            rule_number = x
-            return rules[rule_number]['ruleId']
+            return rule['ruleId']
+    raise ValueError(f"Assistant rule '{rule_input}' not found")
 
 
 def select_source(sources, list_input):
-    """Return a source list by number."""
-    for x, source in enumerate(sources):
+    """Return the source (RPL) named list_input.
+    Raises ValueError if no source has that name."""
+    for source in sources:
         if source['patientListName'] == list_input:
-            source_number = x
-            return sources[source_number]
+            return source
+    raise ValueError(f"Source list '{list_input}' not found")
 
 
 def get_run_body(rule_id, rpl, tag, operator, value):
