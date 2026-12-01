@@ -28,8 +28,10 @@ def read_params(csv_file):
     # utf-8-sig strips the byte-order mark Excel adds to the start of CSVs
     with open(csv_file, mode='r', newline='', encoding='utf-8-sig') as inp:
         reader = csv.reader(inp)
+        # strip spaces around cells so "PCI_Read_Rx " still matches the rule name
+        rows = [[cell.strip() for cell in row] for row in reader]
         # skip blank lines, including Excel's ",," rows
-        rows = [row for row in reader if any(cell.strip() for cell in row)]
+        rows = [row for row in rows if any(row)]
     return rows
 
 
