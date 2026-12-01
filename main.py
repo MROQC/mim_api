@@ -25,7 +25,8 @@ def read_params(csv_file):
     :return: list of rows, each a list of [nid, workflow name, patient list].
              Rows are kept in file order, so the same nid can appear on several rows.
     """
-    with open(csv_file, mode='r', newline='') as inp:
+    # utf-8-sig strips the byte-order mark Excel adds to the start of CSVs
+    with open(csv_file, mode='r', newline='', encoding='utf-8-sig') as inp:
         reader = csv.reader(inp)
         rows = [row for row in reader]
     return rows
@@ -54,4 +55,16 @@ if __name__ == '__main__':
     if os.environ.get('token', None) is None:
         logging.error("set a token")
         exit(1)
-    run_workflow(read_params(file_path))
+    logging.info("Token found")
+    server = os.environ.get('server', 'localhost')
+    port = os.environ.get('port', '17443')
+    logging.info(f"Checking connection to {server}:{port}...")
+    try:
+        mim_api.make_request('get', 'search-sources')
+    except Exception as e:
+        logging.error(f"Could not connect to MIM server: {e}")
+        exit(1)
+    logging.info("Connected to MIM server, token accepted")
+    rows = read_params(file_path)
+    logging.info(f"Starting {len(rows)} workflow(s) from {file_path}")
+    run_workflow(rows)
