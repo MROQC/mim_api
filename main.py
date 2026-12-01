@@ -41,20 +41,25 @@ def run_workflow(rows, rpls, rules):
     functions in the MIM assistant python API to run the specified workflows on those nids.
     :param rows: a list of rows, each a list of [nid, workflow name, patient list]
     :param rpls, rules: MIM's RPLs and Assistant rules, from mim_api.get_rpls_and_rules()
-    :return: runs workflows. output successful or count of errors with error log.
+    :return: the number of rows that failed (malformed rows count as failures).
     """
+    succeeded, failed = 0, 0
     for row in rows:
         if len(row) < 3:
             logging.error("Skipping row with %s column(s), expected 3 (nid, workflow, source list): %s",
                           len(row), row)
+            failed += 1
             continue
         nid, rule_input, list_input = row[0], row[1], row[2]
         try:
             mim_api.ask_mim(nid, rule_input, list_input, rpls, rules)
             logging.info(f"The code ran on nid: {nid}")
+            succeeded += 1
         except Exception as e:
             logging.error("%s - Error occurred in row: %s", e, (nid, rule_input, list_input))
-    return logging.info("workflows over")
+            failed += 1
+    logging.info(f"workflows over: {succeeded} succeeded, {failed} failed")
+    return failed
 
 
 if __name__ == '__main__':
@@ -78,4 +83,7 @@ if __name__ == '__main__':
     logging.info(f"Connected to MIM server, token accepted ({len(rpls)} RPL(s), {len(rules)} rule(s) found)")
     rows = read_params(file_path)
     logging.info(f"Starting {len(rows)} workflow(s) from {file_path}")
-    run_workflow(rows, rpls, rules)
+    failed = run_workflow(rows, rpls, rules)
+    if failed:
+        logging.error(f"{failed} row(s) failed, see ERROR lines above")
+        exit(1)

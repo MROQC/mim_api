@@ -72,9 +72,9 @@ where `file_path` points to the CSV file described in Requirements #2.
 The script launches every row in the CSV and logs each result to the console:
 - `INFO ... The code ran on nid: <nid>`: the run request was submitted
 - `ERROR ... Error occurred in row: (...)`: the row failed (for example, a bad token or an API error); the script carries on with the next row
-- `INFO ... workflows over`: all rows have been processed
+- `INFO ... workflows over: N succeeded, M failed`: all rows have been processed
 
-The script exits with status 0 even if some rows failed, so check the log for `ERROR` lines.
+The script exits with status 0 if every row succeeded, and status 1 if any row failed (or it couldn't connect), so it can be checked from other scripts. Check the log for `ERROR` lines to see which rows failed.
 
 ## Troubleshooting
 - **`set a token`**: the `token` environment variable is not set.
