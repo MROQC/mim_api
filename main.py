@@ -28,7 +28,8 @@ def read_params(csv_file):
     # utf-8-sig strips the byte-order mark Excel adds to the start of CSVs
     with open(csv_file, mode='r', newline='', encoding='utf-8-sig') as inp:
         reader = csv.reader(inp)
-        rows = [row for row in reader]
+        # skip blank lines, including Excel's ",," rows
+        rows = [row for row in reader if any(cell.strip() for cell in row)]
     return rows
 
 
@@ -40,6 +41,10 @@ def run_workflow(rows):
     :return: runs workflows. output successful or count of errors with error log.
     """
     for row in rows:
+        if len(row) < 3:
+            logging.error("Skipping row with %s column(s), expected 3 (nid, workflow, source list): %s",
+                          len(row), row)
+            continue
         nid, rule_input, list_input = row[0], row[1], row[2]
         try:
             mim_api.ask_mim(nid, rule_input, list_input)
