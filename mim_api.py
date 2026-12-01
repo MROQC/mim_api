@@ -6,8 +6,28 @@ from MIM Software, Inc.
 
 import sys
 import json
+import ssl
 import requests
 import os
+from requests.adapters import HTTPAdapter
+
+CA_CERT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'MIM_Software_Root_CA.cer')
+
+
+class _MimAdapter(HTTPAdapter):
+    """Verify the server against the MIM root CA, without Python 3.13+'s strict
+    X.509 checks: MIM's generated server certificate lacks an Authority Key
+    Identifier, which strict mode rejects. The chain and hostname are still verified."""
+
+    def init_poolmanager(self, *args, **kwargs):
+        ctx = ssl.create_default_context(cafile=CA_CERT)
+        ctx.verify_flags &= ~getattr(ssl, 'VERIFY_X509_STRICT', 0)
+        kwargs['ssl_context'] = ctx
+        super().init_poolmanager(*args, **kwargs)
+
+
+_session = requests.Session()
+_session.mount('https://', _MimAdapter())
 
 
 def ask_mim(nid, rule_input, list_input):
@@ -55,15 +75,17 @@ def make_request(method, path, data=None):
     url = api_path + path
 
     if method == 'post':
-        res = requests.post(url, json=data, headers=headers, verify='./MIM_Software_Root_CA.cer', timeout=30)
+        res = _session.post(url, json=data, headers=headers, verify=CA_CERT, timeout=30)
     if method == 'get':
-        res = requests.get(url, json=data, headers=headers, verify='./MIM_Software_Root_CA.cer', timeout=30)
+        res = _session.get(url, json=data, headers=headers, verify=CA_CERT, timeout=30)
     if res.status_code != 200:
-        # raise Exception(res.raise_for_status())
-        # test
-        print("the code is not 200.something wrong with the request itself")
-        print(res.status_code)
-        raise Exception(res.json()['userFriendlyMessage'])
+        # MIM usually returns JSON with a userFriendlyMessage, but auth failures
+        # and proxy errors can return an empty or HTML body.
+        try:
+            detail = res.json()['userFriendlyMessage']
+        except (ValueError, KeyError, TypeError):
+            detail = res.text.strip()[:200] or res.reason
+        raise Exception(f"HTTP {res.status_code}: {detail}")
     return res
 
 
