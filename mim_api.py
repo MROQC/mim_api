@@ -4,8 +4,6 @@ from MIM Software, Inc.
 @author: Daniel Parvin and Neha Bhomia
 """
 
-import sys
-import json
 import ssl
 import requests
 import os
@@ -58,17 +56,18 @@ def ask_mim(nid, rule_input, list_input, rpls, rules):
     operator = 'IS'
 
     data = get_run_body(rule_id, selected_rpl, tag, operator, nid)
-    post_response = make_request('post', 'run', data)
+    make_request('post', 'run', data)
 
 
 def make_request(method, path, data=None):
     """
-    Handle the api communications from MIM.
-    :param method:
-    :param url:
-    :param data:
-    :param headers:
-    :return:
+    Send a request to the MIM Assistant Web API, using the token, server and
+    port from the environment.
+    :param method: 'get' or 'post'
+    :param path: endpoint under /mim/api/v1/assistant/, e.g. 'rules'
+    :param data: JSON body to send, if any
+    :return: the requests.Response
+    :raises Exception: "HTTP <code>: <message>" if the response isn't 200
     """
     headers = {'Authorization': f"Bearer {os.environ.get('token')}"}
     server_address = os.environ.get('server', 'localhost')
@@ -78,8 +77,10 @@ def make_request(method, path, data=None):
 
     if method == 'post':
         res = _session.post(url, json=data, headers=headers, verify=CA_CERT, timeout=30)
-    if method == 'get':
+    elif method == 'get':
         res = _session.get(url, json=data, headers=headers, verify=CA_CERT, timeout=30)
+    else:
+        raise ValueError(f"Unsupported method '{method}', expected 'get' or 'post'")
     if res.status_code != 200:
         # MIM usually returns JSON with a userFriendlyMessage, but auth failures
         # and proxy errors can return an empty or HTML body.
@@ -89,14 +90,6 @@ def make_request(method, path, data=None):
             detail = res.text.strip()[:200] or res.reason
         raise Exception(f"HTTP {res.status_code}: {detail}")
     return res
-
-
-def get_mim_config_path():
-    """Get MIM's default configuration folder, depending on OS."""
-    mim_config_path = ('C:/ProgramData/MIM/web_api/'
-                       if sys.platform.startswith('win')
-                       else '/Library/Application Support/MIM/web_api/')
-    return mim_config_path
 
 
 def rpl_filter(source):
