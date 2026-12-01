@@ -30,14 +30,10 @@ _session = requests.Session()
 _session.mount('https://', _MimAdapter())
 
 
-def ask_mim(nid, rule_input, list_input):
-    """Launch an Assistant rule using the Web API.
-    Get the bearer token, server address, and port from
-    environment (or use values as defined). Get the Assistant's
-    RPLs and rules.
-    Run the selected rule on the selected RPL with the defined search
-    parameters.
-    """
+def get_rpls_and_rules():
+    """Fetch the Assistant's RPLs and rules. Call once per run and pass the
+    result to ask_mim for each row.
+    Raises ValueError if MIM has no RPLs or no rules configured."""
     sources = (make_request('get', 'search-sources').json())
     rpls = list(filter(rpl_filter, sources))
     if not rpls:
@@ -47,7 +43,15 @@ def ask_mim(nid, rule_input, list_input):
     if not rules:
         raise ValueError('There are no Assistant rules to run. '
                          'Configure an Assistant rule and try again.')
+    return rpls, rules
 
+
+def ask_mim(nid, rule_input, list_input, rpls, rules):
+    """Launch an Assistant rule using the Web API.
+    Run the rule named rule_input on the RPL named list_input,
+    searching for series whose PatientID is nid.
+    rpls and rules come from get_rpls_and_rules().
+    """
     rule_id = select_rule(rules, rule_input)
     selected_rpl = select_source(rpls, list_input)
     tag = 'PatientID'

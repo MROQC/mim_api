@@ -35,11 +35,12 @@ def read_params(csv_file):
     return rows
 
 
-def run_workflow(rows):
+def run_workflow(rows, rpls, rules):
     """
     This function takes a list of rows of nid, workflow name and patient list and uses the
     functions in the MIM assistant python API to run the specified workflows on those nids.
     :param rows: a list of rows, each a list of [nid, workflow name, patient list]
+    :param rpls, rules: MIM's RPLs and Assistant rules, from mim_api.get_rpls_and_rules()
     :return: runs workflows. output successful or count of errors with error log.
     """
     for row in rows:
@@ -49,7 +50,7 @@ def run_workflow(rows):
             continue
         nid, rule_input, list_input = row[0], row[1], row[2]
         try:
-            mim_api.ask_mim(nid, rule_input, list_input)
+            mim_api.ask_mim(nid, rule_input, list_input, rpls, rules)
             logging.info(f"The code ran on nid: {nid}")
         except Exception as e:
             logging.error("%s - Error occurred in row: %s", e, (nid, rule_input, list_input))
@@ -67,11 +68,14 @@ if __name__ == '__main__':
     port = os.environ.get('port', '17443')
     logging.info(f"Checking connection to {server}:{port}...")
     try:
-        mim_api.make_request('get', 'search-sources')
+        rpls, rules = mim_api.get_rpls_and_rules()
+    except ValueError as e:
+        logging.error(f"Connected to MIM server, but it reported a problem: {e}")
+        exit(1)
     except Exception as e:
         logging.error(f"Could not connect to MIM server: {e}")
         exit(1)
-    logging.info("Connected to MIM server, token accepted")
+    logging.info(f"Connected to MIM server, token accepted ({len(rpls)} RPL(s), {len(rules)} rule(s) found)")
     rows = read_params(file_path)
     logging.info(f"Starting {len(rows)} workflow(s) from {file_path}")
-    run_workflow(rows)
+    run_workflow(rows, rpls, rules)
