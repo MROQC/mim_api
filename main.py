@@ -64,7 +64,10 @@ def run_workflow(rows, rpls, rules):
 
 if __name__ == '__main__':
     # file path for the csv file with nids workflows and patient lists
-    file_path = str(sys.argv[1])
+    if len(sys.argv) != 2:
+        print("usage: python main.py <csv_file>", file=sys.stderr)
+        exit(2)
+    file_path = sys.argv[1]
     if os.environ.get('token', None) is None:
         logging.error("set a token")
         exit(1)
