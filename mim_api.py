@@ -95,19 +95,21 @@ def rpl_filter(source):
 
 
 def select_rule(rules, rule_input):
-    """Return the rule ID of the selected rule."""
-    for x, rule in enumerate(rules):
+    """Return the rule ID of the rule named rule_input.
+    Raises ValueError if no rule has that name."""
+    for rule in rules:
         if rule['ruleName'] == rule_input:
-            rule_number = x
-            return rules[rule_number]['ruleId']
+            return rule['ruleId']
+    raise ValueError(f"Assistant rule '{rule_input}' not found")
 
 
 def select_source(sources, list_input):
-    """Return a source list by number."""
-    for x, source in enumerate(sources):
+    """Return the source (RPL) named list_input.
+    Raises ValueError if no source has that name."""
+    for source in sources:
         if source['patientListName'] == list_input:
-            source_number = x
-            return sources[source_number]
+            return source
+    raise ValueError(f"Source list '{list_input}' not found")
 
 
 def get_run_body(rule_id, rpl, tag, operator, value):

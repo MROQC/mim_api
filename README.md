@@ -79,4 +79,5 @@ The script exits with status 0 even if some rows failed, so check the log for `E
 ## Troubleshooting
 - **`set a token`**: the `token` environment variable is not set.
 - **SSL / certificate errors**: make sure you run from the repo root so `MIM_Software_Root_CA.cer` is found, and that the server's certificate is signed by the MIM Software root CA.
-- **A row failed with an unclear API error, or "ran" but nothing happened in MIM**: check that the workflow and source list names match MIM exactly (they are case-sensitive), and that at least one RPL is configured. The script doesn't check the names before submitting the run, so a typo turns into an unclear error from the server.
+- **`Assistant rule '...' not found` / `Source list '...' not found`**: the workflow or source list name in the CSV doesn't match MIM. Names must match exactly (they are case-sensitive), and the source list must be an RPL. That row is skipped and nothing is submitted for it.
+- **A row "ran" but nothing happened in MIM**: check that at least one RPL is configured in MIM Assistant.
