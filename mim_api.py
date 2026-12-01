@@ -19,18 +19,12 @@ def ask_mim(nid, rule_input, list_input):
     parameters.
     """
     sources = (make_request('get', 'search-sources').json())
-    # test
-    for x, source in enumerate(sources):
-        print(x, ":", source['patientListName'])
     rpls = list(filter(rpl_filter, sources))
     if not rpls:
         print('There are no RPLs to search. '
               'Configure an RPL and try again.')
         return
     rules = (make_request('get', 'rules').json())
-    # test
-    for x, rule in enumerate(rules):
-        print(x, ":", rule['ruleName'])
     if not rules:
         print('There are no Assistant rules to run. '
               'Configure an Assistant rule and try again.')
@@ -54,10 +48,6 @@ def make_request(method, path, data=None):
     :param headers:
     :return:
     """
-    if os.environ.get('token') is None:
-        print("no token recognised")
-    else:
-        print("token is recognised, it is of length", len(os.environ.get('token')))
     headers = {'Authorization': f"Bearer {os.environ.get('token')}"}
     server_address = os.environ.get('server', 'localhost')
     port = os.environ.get('port', '17443')
@@ -65,9 +55,9 @@ def make_request(method, path, data=None):
     url = api_path + path
 
     if method == 'post':
-        res = requests.post(url, json=data, headers=headers, verify='./MIM_Software_Root_CA.cer')
+        res = requests.post(url, json=data, headers=headers, verify='./MIM_Software_Root_CA.cer', timeout=30)
     if method == 'get':
-        res = requests.get(url, json=data, headers=headers, verify='./MIM_Software_Root_CA.cer')
+        res = requests.get(url, json=data, headers=headers, verify='./MIM_Software_Root_CA.cer', timeout=30)
     if res.status_code != 200:
         # raise Exception(res.raise_for_status())
         # test
