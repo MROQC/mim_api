@@ -68,6 +68,19 @@ if __name__ == '__main__':
         print("usage: python main.py <csv_file>", file=sys.stderr)
         exit(2)
     file_path = sys.argv[1]
+    # read the CSV first so a bad path fails immediately, before any network call
+    try:
+        rows = read_params(file_path)
+    except UnicodeDecodeError:
+        logging.error(f"Could not read CSV file {file_path}: it isn't UTF-8. "
+                      "In Excel, use Save As > 'CSV UTF-8 (Comma delimited)'")
+        exit(1)
+    except (OSError, csv.Error) as e:
+        logging.error(f"Could not read CSV file {file_path}: {e}")
+        exit(1)
+    if not rows:
+        logging.error(f"CSV file {file_path} has no rows")
+        exit(1)
     if os.environ.get('token', None) is None:
         logging.error("set a token")
         exit(1)
@@ -84,7 +97,6 @@ if __name__ == '__main__':
         logging.error(f"Could not connect to MIM server: {e}")
         exit(1)
     logging.info(f"Connected to MIM server, token accepted ({len(rpls)} RPL(s), {len(rules)} rule(s) found)")
-    rows = read_params(file_path)
     logging.info(f"Starting {len(rows)} workflow(s) from {file_path}")
     failed = run_workflow(rows, rpls, rules)
     if failed:
